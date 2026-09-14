@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace SimpleUI
@@ -43,10 +44,63 @@ namespace SimpleUI
 
 		/// <summary>Default text color for labels and buttons.</summary>
 		public Color LabelColor = Color.white;
-		/// <summary>Font size for panel/dialog titles.</summary>
-		public int TitleFontSize = 15;
-		/// <summary>Font size for ordinary body text.</summary>
-		public int BodyFontSize = 12;
+
+		private const int BaseTitleFontSize = 15;
+		private const int BaseBodyFontSize = 12;
+
+		/// <summary>
+		/// Global font-size multiplier applied to every UiTheme instance's TitleFontSize/BodyFontSize
+		/// below (Lab Settings &gt; Font Size — see docs/roadmaps/started/lab-ui-settings.md). 1 is the
+		/// original fixed size this class always used before that track. A widget built after a change
+		/// picks the new scale up automatically through TitleFontSize/BodyFontSize; a widget already on
+		/// screen does not resize on its own -- see <see cref="GlobalFontScaleChanged"/> for that.
+		/// </summary>
+		public static float GlobalFontScale { get; private set; } = 1f;
+
+		/// <summary>
+		/// Raised only when <see cref="SetGlobalFontScale"/> actually changes the value, passing
+		/// (oldScale, newScale). A live editor session uses this to rescale every already-built Text
+		/// component in place (see LokrLab's LabFontScaleApplier) instead of requiring a reopen.
+		/// </summary>
+		public static event Action<float, float> GlobalFontScaleChanged;
+
+		/// <summary>
+		/// Sets <see cref="GlobalFontScale"/> from a persisted value at boot, before any widget has
+		/// been built yet -- does not raise <see cref="GlobalFontScaleChanged"/>, since there is
+		/// nothing on screen to rescale.
+		/// </summary>
+		public static void InitializeFontScale(float scale)
+		{
+			GlobalFontScale = ClampFontScale(scale);
+		}
+
+		/// <summary>
+		/// Sets <see cref="GlobalFontScale"/> from a live settings change and raises
+		/// <see cref="GlobalFontScaleChanged"/> (skipped if the clamped value is unchanged), so an open
+		/// editor session can rescale its already-built widgets immediately.
+		/// </summary>
+		public static void SetGlobalFontScale(float scale)
+		{
+			scale = ClampFontScale(scale);
+			if (Mathf.Approximately(scale, GlobalFontScale))
+			{
+				return;
+			}
+
+			float old = GlobalFontScale;
+			GlobalFontScale = scale;
+			GlobalFontScaleChanged?.Invoke(old, scale);
+		}
+
+		private static float ClampFontScale(float scale)
+		{
+			return Mathf.Clamp(scale, 0.5f, 2f);
+		}
+
+		/// <summary>Font size for panel/dialog titles, scaled by <see cref="GlobalFontScale"/>.</summary>
+		public int TitleFontSize => Math.Max(1, Mathf.RoundToInt(BaseTitleFontSize * GlobalFontScale));
+		/// <summary>Font size for ordinary body text, scaled by <see cref="GlobalFontScale"/>.</summary>
+		public int BodyFontSize => Math.Max(1, Mathf.RoundToInt(BaseBodyFontSize * GlobalFontScale));
 
 		/// <summary>Color for error status rows/messages.</summary>
 		/// <remarks>Used for ReadinessChecklistPanel's own Error rows.</remarks>
